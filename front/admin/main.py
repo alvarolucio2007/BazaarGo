@@ -8,12 +8,13 @@ import streamlit as st
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
-from api_call import BazaarGoClient
+from api_call import BazaarGoClient, ChatBotClient
 
 
 class Admin:
-    def __init__(self, client: BazaarGoClient) -> None:
+    def __init__(self, client: BazaarGoClient, chat: ChatBotClient) -> None:
         self.client = client
+        self.chat = chat
 
     def render(self) -> None:
         if "token" not in st.session_state or not st.session_state["token"]:
@@ -54,15 +55,21 @@ class Admin:
                         r_email = st.text_input("E-mail")
                         r_cpf = st.text_input("CPF (só números)")
                         r_senha = st.text_input("Senha", type="password")
-                        registrar = st.form_submit_button("Registrar", use_container_width=True)
+                        registrar = st.form_submit_button(
+                            "Registrar", use_container_width=True
+                        )
 
                         if registrar:
                             if not r_nome or not r_email or not r_cpf or not r_senha:
                                 st.warning("Preencha todos os campos.")
                             else:
                                 try:
-                                    self.client.register_user(r_nome, r_email, r_senha, r_cpf)
-                                    st.success("Conta criada! Faça login para continuar.")
+                                    self.client.register_user(
+                                        r_nome, r_email, r_senha, r_cpf
+                                    )
+                                    st.success(
+                                        "Conta criada! Faça login para continuar."
+                                    )
                                 except Exception as e:
                                     st.error(f"Erro ao criar conta: {e}")
 
@@ -88,29 +95,69 @@ class Admin:
         st.title("Status do Sistema")
         st.caption("Visão geral dos status do sistema")
 
+        api_indisponivel = False
+        health: dict[str, Any] = {}
         try:
-            health = self.client.health_check()
-        except Exception as e:
-            if hasattr(e, "response") and e.response is not None:  # pyright: ignore[reportAttributeAccessIssue]
-                try:
-                    health = e.response.json()  # pyright: ignore[reportAttributeAccessIssue]
-                except ValueError:
-                    st.error(f"Falha ao conectar com a API: {e}")
-                    return
+            res_health = self.client.health_check()
+            if isinstance(res_health, dict):
+                health = res_health
             else:
-                st.error(f"Falha ao conectar com a API: {e}")
-                return
+                api_indisponivel = True
+        except Exception:
+            api_indisponivel = True
 
-        if all(health.values()):
-            st.success("Todos os sistemas operacionais e bancos de dados estão conectados.")
+        chat_postgres_ok = False
+        chat_indisponivel = False
+        try:
+            chat_health = self.chat.health_check()
+            if isinstance(chat_health, dict) and isinstance(
+                chat_health.get("postgres_health"), bool
+            ):
+                chat_postgres_ok = chat_health["postgres_health"]
+            else:
+                chat_indisponivel = True
+        except Exception:
+            chat_indisponivel = True
+
+        servicos = [
+            (
+                "PostgreSQL",
+                bool(health.get("postgres_health", False))
+                if not api_indisponivel
+                else False,
+            ),
+            (
+                "MongoDB",
+                bool(health.get("mongo_health", False))
+                if not api_indisponivel
+                else False,
+            ),
+            (
+                "Valkey",
+                bool(health.get("valkey_health", False))
+                if not api_indisponivel
+                else False,
+            ),
+            (
+                "Chatbot (PostgreSQL)",
+                chat_postgres_ok if not chat_indisponivel else False,
+            ),
+        ]
+
+        if all(ativo for _, ativo in servicos):
+            st.success(
+                "Todos os sistemas operacionais e bancos de dados estão conectados."
+            )
         else:
             st.warning("Atenção: um ou mais serviços apresentaram instabilidade.")
 
-        servicos = [
-            ("PostgreSQL", health.get("postgres_health", False)),
-            ("MongoDB", health.get("mongo_health", False)),
-            ("Valkey", health.get("valkey_health", False)),
-        ]
+        avisos = []
+        if api_indisponivel:
+            avisos.append("API principal indisponível ou rota /health não encontrada.")
+        if chat_indisponivel:
+            avisos.append("API do Chatbot indisponível ou rota /health não encontrada.")
+        if avisos:
+            st.info(" | ".join(avisos))
 
         cols = st.columns(len(servicos))
         for col, (nome, ativo) in zip(cols, servicos):
@@ -140,7 +187,9 @@ class Admin:
                 categoria = st.text_input("ID da categoria")
 
                 st.subheader("Especificações (Specs)")
-                st.caption("Digite em formato JSON válido (ex: {\"Cor\": \"Azul\", \"Voltagem\": \"220V\"})")
+                st.caption(
+                    'Digite em formato JSON válido (ex: {"Cor": "Azul", "Voltagem": "220V"})'
+                )
                 specs_input = st.text_area("Specs (JSON)", value="{}")
 
                 enviar = st.form_submit_button("Cadastrar", use_container_width=True)
@@ -148,7 +197,9 @@ class Admin:
                 if enviar:
                     if nome.strip():
                         try:
-                            specs_dict = json.loads(specs_input) if specs_input.strip() else {}
+                            specs_dict = (
+                                json.loads(specs_input) if specs_input.strip() else {}
+                            )
 
                             self.client.create_product(
                                 name=nome,
@@ -156,12 +207,14 @@ class Admin:
                                 price=preco,
                                 stock=int(estoque),
                                 category_id=categoria,
-                                specs=specs_dict
+                                specs=specs_dict,
                             )
                             st.success("Produto cadastrado com sucesso!")
                             st.rerun()
                         except json.JSONDecodeError:
-                            st.error("O campo de Specs deve ser um JSON válido (ex: {\"chave\": \"valor\"}).")
+                            st.error(
+                                'O campo de Specs deve ser um JSON válido (ex: {"chave": "valor"}).'
+                            )
                         except Exception as e:
                             st.error(f"Erro ao cadastrar produto: {e}")
                     else:
@@ -190,7 +243,9 @@ class Admin:
 
         with st.expander("✏️ Editar ou Excluir Produto", expanded=False):
             opcoes = {f"{p.name} (ID: {p.id})": p for p in produtos}
-            produto_selecionado_nome = st.selectbox("Selecione o produto:", list(opcoes.keys()))
+            produto_selecionado_nome = st.selectbox(
+                "Selecione o produto:", list(opcoes.keys())
+            )
 
             if produto_selecionado_nome:
                 prod = opcoes[produto_selecionado_nome]
@@ -203,16 +258,30 @@ class Admin:
                     edit_estoque = st.number_input("Estoque", value=int(prod.stock))
                     edit_cat = st.text_input("Categoria ID", value=prod.category_id)
 
-                    specs_atual_str = json.dumps(prod.specs, ensure_ascii=False) if prod.specs else "{}"
-                    edit_specs_input = st.text_area("Specs (JSON)", value=specs_atual_str)
+                    specs_atual_str = (
+                        json.dumps(prod.specs, ensure_ascii=False)
+                        if prod.specs
+                        else "{}"
+                    )
+                    edit_specs_input = st.text_area(
+                        "Specs (JSON)", value=specs_atual_str
+                    )
 
                     col_salvar, col_deletar = st.columns(2)
-                    btn_salvar = col_salvar.form_submit_button("💾 Salvar Alterações", use_container_width=True)
-                    btn_deletar = col_deletar.form_submit_button("🗑️ Excluir Produto", use_container_width=True)
+                    btn_salvar = col_salvar.form_submit_button(
+                        "💾 Salvar Alterações", use_container_width=True
+                    )
+                    btn_deletar = col_deletar.form_submit_button(
+                        "🗑️ Excluir Produto", use_container_width=True
+                    )
 
                     if btn_salvar:
                         try:
-                            specs_dict = json.loads(edit_specs_input) if edit_specs_input.strip() else {}
+                            specs_dict = (
+                                json.loads(edit_specs_input)
+                                if edit_specs_input.strip()
+                                else {}
+                            )
 
                             self.client.update_product(
                                 product_id=prod.id,
@@ -221,7 +290,7 @@ class Admin:
                                 price=edit_preco,
                                 stock=int(edit_estoque),
                                 category_id=edit_cat,
-                                specs=specs_dict
+                                specs=specs_dict,
                             )
                             st.success("Produto atualizado com sucesso!")
                             st.rerun()
@@ -260,13 +329,21 @@ class Admin:
                     except Exception as e:
                         st.error(f"Erro ao criar usuário: {e}")
 
+
 if __name__ == "__main__":
     st.set_page_config(page_title="BaazarGo Admin", page_icon="🛒", layout="wide")
     API_URL = os.getenv("API_URL", "http://api.localhost")
+    CHAT_URL = os.getenv("CHAT_URL", "http://chat.localhost")
+
     @st.cache_resource
     def get_api_client():
         return BazaarGoClient(base_url=API_URL)
 
+    @st.cache_resource
+    def get_chat_client():
+        return ChatBotClient(CHAT_URL)
+
     client = get_api_client()
-    admin = Admin(client)
+    chatbot = get_chat_client()
+    admin = Admin(client, chatbot)
     admin.render()
