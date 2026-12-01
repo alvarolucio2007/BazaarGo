@@ -4,14 +4,14 @@ import requests
 from produto import Produto, UsuarioResponse
 
 
-#codigo gerado por IA.
+# codigo gerado por IA.
 class BazaarGoClient:
     def __init__(self, base_url: str):
         """
         Cliente para a API BazaarGo.
         :param base_url: URL base da API (ex: 'http://localhost:8080')
         """
-        self.base_url = base_url.rstrip('/')
+        self.base_url = base_url.rstrip("/")
         self.session = requests.Session()
         self.token: str | None = None
 
@@ -30,7 +30,9 @@ class BazaarGoClient:
         response.raise_for_status()
         return response.json()
 
-    def register_user(self, name: str, email: str, password: str, cpf: str) -> UsuarioResponse:
+    def register_user(
+        self, name: str, email: str, password: str, cpf: str
+    ) -> UsuarioResponse:
         """Registra um novo usuário e retorna o objeto tipado."""
         url = f"{self.base_url}/auth/register"
         payload = {"name": name, "email": email, "password": password, "cpf": cpf}
@@ -49,7 +51,15 @@ class BazaarGoClient:
         self.token = data.get("token")
         return self.token  # pyright: ignore[reportReturnType]
 
-    def create_product(self, name: str, description: str, price: float, stock: int, category_id: str, specs: dict[str, Any]) -> Produto:
+    def create_product(
+        self,
+        name: str,
+        description: str,
+        price: float,
+        stock: int,
+        category_id: str,
+        specs: dict[str, Any],
+    ) -> Produto:
         """Cria um novo produto e retorna a instância de Produto."""
         url = f"{self.base_url}/products"
         payload = {
@@ -58,7 +68,7 @@ class BazaarGoClient:
             "price": price,
             "stock": stock,
             "category_id": category_id,
-            "specs": specs
+            "specs": specs,
         }
         response = self.session.post(url, json=payload, headers=self._get_headers())
         response.raise_for_status()
@@ -84,7 +94,16 @@ class BazaarGoClient:
         response.raise_for_status()
         return Produto(**response.json())
 
-    def update_product(self, product_id: str, name: str, description: str, price: float, stock: int, category_id: str, specs: dict[str, Any]) -> None:
+    def update_product(
+        self,
+        product_id: str,
+        name: str,
+        description: str,
+        price: float,
+        stock: int,
+        category_id: str,
+        specs: dict[str, Any],
+    ) -> None:
         """Atualiza um produto por ID (Retorna 204 No Content em caso de sucesso)."""
         url = f"{self.base_url}/products/{product_id}"
         payload = {
@@ -93,7 +112,7 @@ class BazaarGoClient:
             "price": price,
             "stock": stock,
             "category_id": category_id,
-            "specs": specs
+            "specs": specs,
         }
         response = self.session.put(url, json=payload, headers=self._get_headers())
         response.raise_for_status()
@@ -112,7 +131,7 @@ class BazaarGoClient:
 
         data = response.json()
         if isinstance(data, list) and len(data) > 0 and isinstance(data[0], list):
-                    items = data[0]
+            items = data[0]
         elif isinstance(data, dict):
             items = data.get("data", data)
         else:
@@ -138,3 +157,37 @@ class BazaarGoClient:
         response = self.session.post(url, json=payload, headers=self._get_headers())
         response.raise_for_status()
         return response.json().get("whatsapp_link", "")
+
+
+class ChatBotClient:
+    def __init__(self, base_url: str):
+        """
+        Cliente para a BazaarGo Chatbot API.
+        :param base_url: URL base da API (ex: 'http://localhost:8080')
+        """
+        self.base_url = base_url.rstrip("/")
+        self.session = requests.Session()
+        self.token: str | None = None
+
+    def _get_headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        return headers
+
+    def health_check(self) -> dict[str, bool]:
+        """Verifica a saúde da API (Postgres)."""
+        url = f"{self.base_url}/health"
+        response = self.session.get(url, headers=self._get_headers())
+        if response.status_code == 500:
+            return response.json()
+        response.raise_for_status()
+        return response.json()
+
+    def chat(self, question: str) -> dict[str, Any]:
+        """Envia uma pergunta ao chatbot e retorna resposta e fontes."""
+        url = f"{self.base_url}/chat"
+        payload = {"question": question}
+        response = self.session.post(url, json=payload, headers=self._get_headers())
+        response.raise_for_status()
+        return response.json()
