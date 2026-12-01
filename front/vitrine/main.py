@@ -322,7 +322,7 @@ class VitrineBazaarGo:
 if __name__ == "__main__":
     st.set_page_config(page_title="Vitrine BazaarGo", page_icon="🛒", layout="wide")
     API_URL = os.getenv("API_URL", "http://api.localhost")
-    CHAT_API_URL = os.getenv("CHAT_API_URL", "http://chat.localhost")
+    CHAT_API_URL = os.getenv("CHAT_URL", "http://chat.localhost")
 
     @st.cache_resource
     def get_clients():
