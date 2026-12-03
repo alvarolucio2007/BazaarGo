@@ -15,7 +15,7 @@
         - [Infraestrutura & Autenticação](#infraestrutura-autenticação)
         - [Catálogo de Produtos](#catálogo-de-produtos)
         - [Checkout](#checkout)
-        - [Assistente de IA (Chatbot & RAG)](#assistente-de-ia-chatbot-rag)
+    - [Assistente de IA (Chatbot & RAG)](#assistente-de-ia-chatbot-rag)
     - [Como executar](#como-executar)
         - [Requisitos](#requisitos)
         - [Passos](#passos)
@@ -109,12 +109,12 @@ flowchart TD
     Admin([Administrador])
 
     %% Proxy e Roteamento
-    User <-->|http://front.localhost| Traefik[Traefik Reverse Proxy]
-    Admin <-->|http://admin.localhost| Traefik
+    User <--> Traefik[Traefik Reverse Proxy]
+    Admin <-->Traefik
 
     %% Frontends
-    Traefik <--> Vitrine[Vitrine Streamlit]
-    Traefik <--> AdminPanel[Painel Admin Streamlit]
+    Traefik <--> |http://front.localhost| Vitrine[Vitrine Streamlit]
+    Traefik <--> |http://admin.localhost| AdminPanel[Painel Admin Streamlit]
 
     %% Backends
     Traefik <-->|http://api.localhost| API[Go API - Core Hexagonal]
